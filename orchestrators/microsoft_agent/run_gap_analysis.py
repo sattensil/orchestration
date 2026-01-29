@@ -76,6 +76,10 @@ from shared.prompt import build_paper_prompt
 from shared.metrics import track_generation_metrics, track_token_metrics, track_cost_metric
 from factory import get_tool
 
+# Configuration constants
+TRANSFER_TOOL_PREFIX = os.getenv('TRANSFER_TOOL_PREFIX', 'transfer_to_')
+HANDOFF_PATTERNS = ['transfer_to_', 'handoff_to_', 'route_to_']  # Supported patterns for detecting handoffs
+
 
 def extract_usage_tokens(usage) -> Tuple[int, int]:
     """Extract input and output tokens from various usage formats."""
@@ -179,14 +183,19 @@ class AgentWorkflow:
                 handoff_detected = False
                 if hasattr(response, 'tool_calls'):
                     for tool_call in response.tool_calls:
-                        if 'transfer_to_' in tool_call.function.name:
-                            # Extract target agent name
-                            target_agent = tool_call.function.name.replace('transfer_to_', '')
-                            if target_agent in self.agents:
-                                print(f"Handoff from {current_agent_name} to {target_agent}")
-                                current_agent_name = target_agent
-                                handoff_detected = True
-                                break
+                        # Check for transfer/handoff tool patterns
+                        # Use configured patterns for flexibility
+                        for pattern in HANDOFF_PATTERNS:
+                            if pattern in tool_call.function.name:
+                                # Extract target agent name
+                                target_agent = tool_call.function.name.replace(pattern, '')
+                                if target_agent in self.agents:
+                                    print(f"Handoff from {current_agent_name} to {target_agent}")
+                                    current_agent_name = target_agent
+                                    handoff_detected = True
+                                    break
+                        if handoff_detected:
+                            break
 
                 if not handoff_detected:
                     # No handoff detected, check if we should terminate
@@ -351,7 +360,7 @@ async def run_microsoft_agent_workflow(
                         """
                         return f"Transferred to {target_name}"
 
-                    transfer_tool.__name__ = f"transfer_to_{target_id}"
+                    transfer_tool.__name__ = f"{TRANSFER_TOOL_PREFIX}{target_id}"
                     return transfer_tool
 
                 transfer_func = make_transfer_tool(other_info['agent_id'], other_info['name'])
@@ -489,21 +498,13 @@ async def run_microsoft_agent_workflow(
     # Extract final output from messages
     final_output = ""
 
-    # Look for the gap synthesizer or last substantial message
+    # Strategy: Use the last substantial message from any agent
+    # This is agent-agnostic and doesn't assume any specific agent names
     for msg in reversed(messages):
         content = msg.get('content', '').strip()
+        # Look for substantial content that's not a transfer message
         if content and len(content) > 100:
-            # Check if this is from gap synthesizer
-            agent_name = msg.get('agent', '')
-            if 'gap' in agent_name.lower() or 'synthesizer' in agent_name.lower():
-                final_output = content.replace('TERMINATE', '').strip()
-                break
-
-    # Fallback: use last substantial message
-    if not final_output:
-        for msg in reversed(messages):
-            content = msg.get('content', '').strip()
-            if content and len(content) > 100 and not content.startswith("Transferred to"):
+            if not content.startswith("Transferred to") and not content.startswith("[Function"):
                 final_output = content.replace('TERMINATE', '').strip()
                 break
 
