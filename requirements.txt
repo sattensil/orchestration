@@ -38,6 +38,12 @@ git+https://github.com/langchain-ai/langgraph-swarm-py.git
 openai>=1.0.0
 git+https://github.com/openai/swarm.git
 
+# AutoGen (keeping for comparison)
 pyautogen>=0.2.0
+
+# Microsoft Agent Framework
+agent-framework>=0.1.0
+
+# CrewAI
 crewai>=0.28.0
 crewai-tools>=0.2.0

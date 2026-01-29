@@ -15,7 +15,7 @@ def _get_decorator_for_framework(framework: str):
     Get the tool decorator for a specific framework.
 
     Args:
-        framework: Framework name ('strands', 'langgraph', 'autogen', 'crewai', etc.)
+        framework: Framework name ('strands', 'langgraph', 'autogen', 'crewai', 'microsoft_agent', etc.)
 
     Returns:
         The tool decorator function for the framework
@@ -34,11 +34,15 @@ def _get_decorator_for_framework(framework: str):
         # AutoGen doesn't use decorators - return identity function
         # Tools are registered separately using register_for_execution/register_for_llm
         return lambda func: func
+    elif framework == 'microsoft_agent':
+        # Microsoft Agent Framework uses @tool decorator
+        from agent_framework import tool
+        return tool
     elif framework == 'openai_swarm':
         # OpenAI Swarm uses plain functions - return identity function
         return lambda func: func
     else:
-        raise ValueError(f"Unknown framework: {framework}. Supported: 'strands', 'langgraph', 'crewai', 'autogen', 'openai_swarm'")
+        raise ValueError(f"Unknown framework: {framework}. Supported: 'strands', 'langgraph', 'crewai', 'autogen', 'microsoft_agent', 'openai_swarm'")
 
 
 def get_tools(framework: str) -> List[Any]:
